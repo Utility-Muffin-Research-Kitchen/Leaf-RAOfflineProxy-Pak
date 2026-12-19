@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "product": "leaf-raofflineproxy-pak-xylem",
-  "pak_version": "0.1.2",
+  "pak_version": "0.1.3",
   "xylem_toolchain_image": "ghcr.io/utility-muffin-research-kitchen/xylem-toolchain@sha256:060271ce8aa5d90043ed1b753da5c76e459d2fbd28628a4bfa96e0ae7eff40e7",
   "catastrophe_repo": "https://github.com/Utility-Muffin-Research-Kitchen/Catastrophe.git",
   "catastrophe_commit": "ecc90d27c0e1552dbb08b477fbbb658441b4e21f",
