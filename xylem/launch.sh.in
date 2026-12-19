@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+
+PAK_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+PLATFORM=${PLATFORM:-@PLATFORM@}
+
+if [ -n "${UMRK_ENV_FILE:-}" ] && [ -f "$UMRK_ENV_FILE" ]; then
+    # shellcheck disable=SC1090
+    . "$UMRK_ENV_FILE"
+elif [ -n "${SDCARD_PATH:-}" ] &&
+     [ -f "$SDCARD_PATH/.system/leaf/platforms/$PLATFORM/launcher/env.sh" ]; then
+    # shellcheck disable=SC1090
+    . "$SDCARD_PATH/.system/leaf/platforms/$PLATFORM/launcher/env.sh"
+fi
+
+SDCARD_PATH=${SDCARD_PATH:-/mnt/sdcard}
+XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/xylem/xdg}
+WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-wayland-1}
+export SDCARD_PATH XDG_RUNTIME_DIR WAYLAND_DISPLAY
+
+exec "$PAK_DIR/bin/raofflineproxy-ui"

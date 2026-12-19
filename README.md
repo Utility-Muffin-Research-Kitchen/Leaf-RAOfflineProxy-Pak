@@ -1,8 +1,15 @@
 # Leaf-RAOfflineProxy-Pak
 
 Leaf managed-service pak packaging [misantronic/RAOfflineProxy](https://github.com/misantronic/RAOfflineProxy)
-for the Miniloong Pocket 1 (MLP1), per
-`umrk-workspace/plans/RAOfflineProxy/README.md`.
+for your Miniloong Pocket 1 on stock firmware (`mlp1`), or your Miniloong
+Pocket 1 (`mlp1-xylem`) and RG DS Plus (`rgdsplus-xylem`) on Leaf 1.0 for
+Xylem, per `umrk-workspace/plans/RAOfflineProxy/README.md`.
+
+## Supported devices
+
+- Miniloong Pocket 1 on stock firmware with Leaf 0.12.0 or later (`mlp1`)
+- Miniloong Pocket 1 on Leaf 1.0 for Xylem (`mlp1-xylem`)
+- RG DS Plus on Leaf 1.0 for Xylem (`rgdsplus-xylem`)
 
 **Status:** 0.1.1 and 0.1.0 (real) and 0.0.1 (inert floor) are published in
 the Pak Rat catalog, all immutable. 0.1.1 is the refreshed upstream pin plus the
@@ -23,6 +30,16 @@ tag and catalog change, never from this README.
   production import-graph exclusions.
 - `locks/runtime.lock.json` — CPython / liblzma / CA bundle pins and the
   system-library ABI boundary.
+- `locks/xylem.lock.json`: Xylem toolchain digest, Xylem Catastrophe commit and
+  tree hash, glibc 2.42 ceiling, Xylem system Python requirement, and trimmed
+  Xylem ABI allowlist.
+- `pakrat.json`: Pak Rat catalog entries for `mlp1`, `mlp1-xylem`, and
+  `rgdsplus-xylem`.
+- `xylem/`: Xylem `launch.sh.in` and `service-run.in` templates (Wayland and
+  `/mnt/sdcard` fallbacks; runs Xylem's `/usr/bin/python3`; no floor package).
+- `scripts/audit-abi-xylem.sh`: verifies every Xylem package has no bundled
+  runtime, `libpython`, `liblzma`, or `__pycache__`, and every ELF has no
+  RPATH/RUNPATH, only allowed SONAMEs, and glibc symbols at or below 2.42.
 - `patches/app/*.patch` — the focused Leaf patch over the upstream tag
   (`-p1` at the extracted tarball root):
   - `storage.py.patch` — SQLite `DELETE`/`FULL` enforced by read-back,
@@ -98,44 +115,58 @@ cd Leaf-RAOfflineProxy-Pak
 make test-package          # needs Docker and the pinned mlp1-toolchain image
 ```
 
-`make ui-mlp1` (and so every package build) runs
-`scripts/verify-catastrophe.sh`: a Catastrophe checkout must be at
+`make ui-mlp1` (and every `mlp1` package build) runs
+`scripts/verify-catastrophe.sh`: your Catastrophe checkout must be at
 `catastrophe_commit` with no local changes, and a plain directory must hash to
 `catastrophe_tree`. Point `CATASTROPHE_DIR` at a worktree of the pinned commit
-if your usual Catastrophe checkout is elsewhere. CI checks out the same three
-commits.
+if your Catastrophe checkout is elsewhere.
+
+For `mlp1-xylem` and `rgdsplus-xylem`, the build fetches the pinned Xylem
+Catastrophe commit into `build/deps/Catastrophe-xylem` automatically, or uses
+`../Catastrophe-xylem` if present. You can override the checkout with
+`XYLEM_CATASTROPHE_DIR` and the toolchain container with `XYLEM_IMAGE`. The
+Xylem packages do not bundle CPython or a CA file: they use Xylem's own
+`/usr/bin/python3` (3.11 or newer, shipped by the image's PortMaster floor) and
+`/etc/ssl/certs/ca-certificates.crt`. One `libraproxy_rchash.so` is built once
+and shared by both boards; only `raofflineproxy-ui` is built per board.
 
 ## Corresponding source
 
 `make dist-source` writes `build/dist/raofflineproxy-<version>-source.tar.gz`:
 this repository at `HEAD`, every archive the locks name (upstream
-RAOfflineProxy, CPython, xz, the CA bundle, rcheevos, libchdr) and the locked
-Catastrophe tree, with a `corresponding-source.json` listing each input's hash.
-It refuses a working tree with uncommitted changes. The package rebuilds from
-the extracted archive alone:
+RAOfflineProxy, CPython, xz, the CA bundle, rcheevos, libchdr; CPython, xz, and
+the CA bundle are for `mlp1` only) and both locked
+Catastrophe trees, with a `corresponding-source.json` listing each input's
+hash. It refuses a working tree with uncommitted changes. You can rebuild all
+packages from the extracted archive alone:
 
 ```sh
 tar -xzf raofflineproxy-<version>-source.tar.gz
 cd raofflineproxy-<version>-source/Leaf-RAOfflineProxy-Pak
-make package-mlp1 package-floor-mlp1
+make package-mlp1 package-floor-mlp1 package-mlp1-xylem package-rgdsplus-xylem
 ```
 
-The toolchain is the `mlp1-toolchain` image named by digest in
-`release-lock.json`. `make test-dist-source` extracts the archive with
-downloads disabled and checks the inputs, the Catastrophe tree and the
-assembled app against this checkout; with `DIST_SOURCE_REBUILD=1`, as CI runs
-it, it rebuilds both packages from the archive and requires identical ZIPs.
+The toolchains are the `mlp1-toolchain` image in `release-lock.json` and the
+`xylem-toolchain` image in `locks/xylem.lock.json`. `make test-dist-source`
+extracts the archive with downloads disabled and checks the inputs, both
+Catastrophe trees, and the assembled app against your checkout. With
+`DIST_SOURCE_REBUILD=1`, as CI runs it, it rebuilds all four packages offline
+and requires identical ZIPs.
 
 ## Commands
 
 ```sh
 scripts/fetch-sources.sh                    # verify/download all pinned sources
-scripts/build-runtime-cpython.sh            # build runtime -> build/mlp1/runtime
+scripts/build-runtime-cpython.sh            # build mlp1 runtime -> build/mlp1/runtime
 scripts/assemble-app.sh                     # patched app -> build/mlp1/app
-make package-platform PLATFORM=mlp1         # real pak assembly
-make package-floor-mlp1                     # inert floor assembly
-make test-package test-version-gate         # structural and gate checks
-make test-version-metadata                  # one version pair across the source
+make package-platform PLATFORM=mlp1         # stage and zip mlp1
+make package-platform PLATFORM=mlp1-xylem   # stage and zip mlp1-xylem (under dist/)
+make package-platform PLATFORM=rgdsplus-xylem # stage and zip rgdsplus-xylem (under dist/)
+make dist-pakrat                            # build all three platforms into dist/ with SHA-256 sums
+make package-floor-mlp1                     # inert floor assembly (mlp1 only)
+make test-package test-version-gate         # structural, ABI, and gate checks for all platforms
+make test-version-metadata                  # check locks, pak.json, and pakrat.json agree
+make test-app-imports                       # strict DeprecationWarning/SyntaxWarning import check
 make test-network-fixtures test-account-guard test-precache-fixtures
 make test-chd-reader                        # CHD track layout on synthetic discs
 make test-state-compat                      # 0.1.0 state: upgrade and rollback

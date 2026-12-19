@@ -81,11 +81,17 @@ def assert_fat32_safe(package_dir: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--platform",
+        choices=("mlp1", "mlp1-xylem", "rgdsplus-xylem"),
+        default="mlp1",
+    )
     parser.add_argument("--pak-version", type=version, required=True)
-    parser.add_argument("--min-leaf-version", type=version, required=True)
-    parser.add_argument("--min-jawaka-version", type=version, required=True)
+    parser.add_argument("--min-leaf-version", type=version)
+    parser.add_argument("--min-jawaka-version", type=version)
     args = parser.parse_args()
 
+    is_xylem = args.platform.endswith("-xylem")
     lock = json.loads((ROOT / "release-lock.json").read_text(encoding="utf-8"))
     runtime_lock = json.loads(
         (ROOT / "locks" / "runtime.lock.json").read_text(encoding="utf-8")
@@ -95,41 +101,86 @@ def main() -> None:
     )
     if lock["pak_version"] != args.pak_version:
         raise SystemExit("release-lock pak_version disagrees with package argument")
-    if lock["min_leaf_version"] != args.min_leaf_version:
-        raise SystemExit("release-lock min_leaf_version disagrees with package argument")
-    if lock["min_jawaka_version"] != args.min_jawaka_version:
-        raise SystemExit("release-lock min_jawaka_version disagrees with package argument")
 
-    app_source = ROOT / "build" / "mlp1" / "app" / "raofflineproxy"
-    runtime_source = ROOT / "build" / "mlp1" / "runtime" / "root" / "raofflineproxy"
-    ui = ROOT / "build" / "mlp1" / "bin" / "raofflineproxy-ui"
-    floor = ROOT / "build" / "mlp1" / "bin" / "raofflineproxy-floor"
-    for required in (app_source, runtime_source, ui, floor):
+    if is_xylem:
+        xylem_lock = json.loads(
+            (ROOT / "locks" / "xylem.lock.json").read_text(encoding="utf-8")
+        )
+        if xylem_lock["pak_version"] != args.pak_version:
+            raise SystemExit("xylem lock pak_version disagrees with package argument")
+        package_dir = ROOT / "build" / args.platform / "package" / "RAOfflineProxy.pak"
+        archive_path = ROOT / "dist" / f"RAOfflineProxy.{args.platform}.pak.zip"
+        app_source = ROOT / "build" / "mlp1" / "app" / "raofflineproxy"
+        runtime_source = None
+        rchash_source = ROOT / "build" / "xylem" / "rchash" / "libraproxy_rchash.so"
+        ui = ROOT / "build" / args.platform / "bin" / "raofflineproxy-ui"
+        required_inputs = (app_source, rchash_source, ui)
+    else:
+        if not args.min_leaf_version or not args.min_jawaka_version:
+            raise SystemExit(
+                "mlp1 requires --min-leaf-version and --min-jawaka-version"
+            )
+        if lock["min_leaf_version"] != args.min_leaf_version:
+            raise SystemExit("release-lock min_leaf_version disagrees with package argument")
+        if lock["min_jawaka_version"] != args.min_jawaka_version:
+            raise SystemExit("release-lock min_jawaka_version disagrees with package argument")
+        package_dir = PACKAGE_DIR
+        archive_path = ARCHIVE_PATH
+        app_source = ROOT / "build" / "mlp1" / "app" / "raofflineproxy"
+        runtime_source = ROOT / "build" / "mlp1" / "runtime" / "root" / "raofflineproxy"
+        rchash_source = ROOT / "build" / "mlp1" / "rchash" / "libraproxy_rchash.so"
+        ui = ROOT / "build" / "mlp1" / "bin" / "raofflineproxy-ui"
+        floor = ROOT / "build" / "mlp1" / "bin" / "raofflineproxy-floor"
+        required_inputs = (app_source, runtime_source, ui, floor)
+
+    for required in required_inputs:
         if not required.exists():
             raise SystemExit(f"missing assembled package input: {required}")
 
-    shutil.rmtree(PACKAGE_DIR.parent, ignore_errors=True)
-    (PACKAGE_DIR / "bin").mkdir(parents=True)
-    (PACKAGE_DIR / "app").mkdir()
-    (PACKAGE_DIR / "runtime").mkdir()
-    (PACKAGE_DIR / "lib").mkdir()
-    (PACKAGE_DIR / "res").mkdir()
-    (PACKAGE_DIR / "licenses").mkdir()
+    shutil.rmtree(package_dir.parent, ignore_errors=True)
+    (package_dir / "bin").mkdir(parents=True)
+    (package_dir / "app").mkdir()
+    if not is_xylem:
+        (package_dir / "runtime").mkdir()
+    (package_dir / "lib").mkdir()
+    (package_dir / "res").mkdir()
+    (package_dir / "licenses").mkdir()
 
-    copy_file(ROOT / "launch.sh", PACKAGE_DIR / "launch.sh")
-    copy_file(ROOT / "src" / "service-run", PACKAGE_DIR / "bin" / "service-run")
-    copy_file(ui, PACKAGE_DIR / "bin" / ui.name)
-    copy_file(floor, PACKAGE_DIR / "bin" / floor.name)
-    copy_tree(app_source, PACKAGE_DIR / "app" / "raofflineproxy")
-    copy_tree(runtime_source, PACKAGE_DIR / "runtime")
-    copy_file(ROOT / "lib" / "leaf-version-gate.sh", PACKAGE_DIR / "lib" / "leaf-version-gate.sh")
-    copy_file(ROOT / "res" / "icon.png", PACKAGE_DIR / "res" / "icon.png")
+    if is_xylem:
+        for template_name, dest in (
+            ("launch.sh.in", package_dir / "launch.sh"),
+            ("service-run.in", package_dir / "bin" / "service-run"),
+        ):
+            rendered = (ROOT / "xylem" / template_name).read_text(
+                encoding="utf-8"
+            ).replace("@PLATFORM@", args.platform)
+            dest.write_text(rendered, encoding="utf-8")
+        copy_file(ui, package_dir / "bin" / ui.name)
+    else:
+        copy_file(ROOT / "launch.sh", package_dir / "launch.sh")
+        copy_file(ROOT / "src" / "service-run", package_dir / "bin" / "service-run")
+        copy_file(ui, package_dir / "bin" / ui.name)
+        copy_file(floor, package_dir / "bin" / floor.name)
+        copy_file(
+            ROOT / "lib" / "leaf-version-gate.sh",
+            package_dir / "lib" / "leaf-version-gate.sh",
+        )
+
+    copy_tree(app_source, package_dir / "app" / "raofflineproxy")
+    if runtime_source is not None:
+        copy_tree(runtime_source, package_dir / "runtime")
+    copy_file(ROOT / "res" / "icon.png", package_dir / "res" / "icon.png")
 
     manifest = json.loads((ROOT / "pak.json").read_text(encoding="utf-8"))
+    manifest["platform"] = args.platform
     manifest["pak_version"] = args.pak_version
-    manifest["min_leaf_version"] = args.min_leaf_version
-    manifest["min_jawaka_version"] = args.min_jawaka_version
-    (PACKAGE_DIR / "pak.json").write_text(
+    if is_xylem:
+        manifest.pop("min_leaf_version", None)
+        manifest.pop("min_jawaka_version", None)
+    else:
+        manifest["min_leaf_version"] = args.min_leaf_version
+        manifest["min_jawaka_version"] = args.min_jawaka_version
+    (package_dir / "pak.json").write_text(
         json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
     )
 
@@ -139,52 +190,60 @@ def main() -> None:
         if item.get("bucket") == "rcheevos"
     )
     rcheevos_archive = ROOT / "workdir" / "sources" / rcheevos_input["filename"]
-    copy_tar_member(upstream_archive, "/LICENSE", PACKAGE_DIR / "licenses" / "RAOfflineProxy-GPL-3.0.txt")
-    copy_tar_member(
-        ROOT / "workdir" / "sources" / "Python-3.13.15.tar.xz",
-        "/LICENSE",
-        PACKAGE_DIR / "licenses" / "Python-PSF-2.0.txt",
-    )
-    copy_tar_member(
-        ROOT / "workdir" / "sources" / "xz-5.8.2.tar.xz",
-        "/COPYING.0BSD",
-        PACKAGE_DIR / "licenses" / "XZ-0BSD.txt",
-    )
-    copy_file(
-        ROOT / "workdir" / "sources" / "cacert.pem",
-        PACKAGE_DIR / "licenses" / "CA-cacert.pem",
-    )
-    copy_file(ROOT / "release-lock.json", PACKAGE_DIR / "licenses" / "release-lock.json")
-    copy_file(ROOT / "locks" / "runtime.lock.json", PACKAGE_DIR / "licenses" / "runtime-lock.json")
-    copy_file(ROOT / "locks" / "upstream.lock.json", PACKAGE_DIR / "licenses" / "upstream-lock.json")
-    copy_file(ROOT / "Catastrophe-LICENSE.txt", PACKAGE_DIR / "licenses" / "Catastrophe-LICENSE.txt")
+    copy_tar_member(upstream_archive, "/LICENSE", package_dir / "licenses" / "RAOfflineProxy-GPL-3.0.txt")
+    if is_xylem:
+        copy_file(ROOT / "locks" / "xylem.lock.json", package_dir / "licenses" / "xylem-lock.json")
+    else:
+        copy_tar_member(
+            ROOT / "workdir" / "sources" / "Python-3.13.15.tar.xz",
+            "/LICENSE",
+            package_dir / "licenses" / "Python-PSF-2.0.txt",
+        )
+        copy_tar_member(
+            ROOT / "workdir" / "sources" / "xz-5.8.2.tar.xz",
+            "/COPYING.0BSD",
+            package_dir / "licenses" / "XZ-0BSD.txt",
+        )
+        copy_file(
+            ROOT / "workdir" / "sources" / "cacert.pem",
+            package_dir / "licenses" / "CA-cacert.pem",
+        )
+        copy_file(ROOT / "release-lock.json", package_dir / "licenses" / "release-lock.json")
+    copy_file(ROOT / "locks" / "runtime.lock.json", package_dir / "licenses" / "runtime-lock.json")
+    copy_file(ROOT / "locks" / "upstream.lock.json", package_dir / "licenses" / "upstream-lock.json")
+    copy_file(ROOT / "Catastrophe-LICENSE.txt", package_dir / "licenses" / "Catastrophe-LICENSE.txt")
     # The rc_hash wrapper the offline pre-cache uses to compute a RA ROM hash
     # without launching the game. lib/ matches the loader path the hashing
     # module searches.
-    copy_file(ROOT / "build" / "mlp1" / "rchash" / "libraproxy_rchash.so",
-              PACKAGE_DIR / "lib" / "libraproxy_rchash.so")
+    copy_file(rchash_source, package_dir / "lib" / "libraproxy_rchash.so")
     copy_tar_member(rcheevos_archive, "/LICENSE",
-                    PACKAGE_DIR / "licenses" / "rcheevos-MIT.txt")
+                    package_dir / "licenses" / "rcheevos-MIT.txt")
     # The pak's own terms travel with it: GPL-3.0 obliges us to convey the
     # license with the binary, and NOTICE is where the source offer and the
     # third-party inventory live.
-    copy_file(ROOT / "LICENSE", PACKAGE_DIR / "licenses" / "LICENSE.txt")
-    copy_file(ROOT / "NOTICE", PACKAGE_DIR / "licenses" / "NOTICE.txt")
+    copy_file(ROOT / "LICENSE", package_dir / "licenses" / "LICENSE.txt")
+    # The Xylem packages carry no Python, xz or CA bundle, so theirs lists none.
+    notice = ROOT / "xylem" / "NOTICE" if is_xylem else ROOT / "NOTICE"
+    copy_file(notice, package_dir / "licenses" / "NOTICE.txt")
 
-    for executable in (
-        PACKAGE_DIR / "launch.sh",
-        PACKAGE_DIR / "bin" / "service-run",
-        PACKAGE_DIR / "bin" / "raofflineproxy-ui",
-        PACKAGE_DIR / "bin" / "raofflineproxy-floor",
-        PACKAGE_DIR / "lib" / "leaf-version-gate.sh",
-    ):
+    executables = [
+        package_dir / "launch.sh",
+        package_dir / "bin" / "service-run",
+        package_dir / "bin" / "raofflineproxy-ui",
+    ]
+    if not is_xylem:
+        executables.extend([
+            package_dir / "bin" / "raofflineproxy-floor",
+            package_dir / "lib" / "leaf-version-gate.sh",
+        ])
+    for executable in executables:
         executable.chmod(0o755)
 
-    assert_fat32_safe(PACKAGE_DIR)
-    write_zip(PACKAGE_DIR, ARCHIVE_PATH)
-    installed = sum(path.stat().st_size for path in PACKAGE_DIR.rglob("*") if path.is_file())
-    print(f"package={PACKAGE_DIR}")
-    print(f"archive={ARCHIVE_PATH}")
+    assert_fat32_safe(package_dir)
+    write_zip(package_dir, archive_path)
+    installed = sum(path.stat().st_size for path in package_dir.rglob("*") if path.is_file())
+    print(f"package={package_dir}")
+    print(f"archive={archive_path}")
     print(f"installed_bytes={installed}")
 
 

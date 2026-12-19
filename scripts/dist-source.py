@@ -30,6 +30,7 @@ import gzip
 import hashlib
 import io
 import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -158,13 +159,19 @@ class Writer:
 
 
 def main() -> None:
+    default_xylem_cat = ROOT.parent / "Catastrophe-xylem"
+    if not (default_xylem_cat / "include" / "catastrophe.h").is_file():
+        default_xylem_cat = ROOT / "build" / "deps" / "Catastrophe-xylem"
     parser = argparse.ArgumentParser()
     parser.add_argument("--catastrophe", type=pathlib.Path,
                         default=ROOT.parent / "Catastrophe")
+    parser.add_argument("--catastrophe-xylem", type=pathlib.Path,
+                        default=default_xylem_cat)
     parser.add_argument("--output", type=pathlib.Path)
     args = parser.parse_args()
 
     lock = json.loads((ROOT / "release-lock.json").read_text(encoding="utf-8"))
+    xylem_lock = json.loads((ROOT / "locks" / "xylem.lock.json").read_text(encoding="utf-8"))
     runtime = json.loads((ROOT / "locks" / "runtime.lock.json").read_text(encoding="utf-8"))
     version = lock["pak_version"]
     epoch = int(runtime["source_date_epoch"])
@@ -178,6 +185,9 @@ def main() -> None:
 
     subprocess.run([str(ROOT / "scripts" / "verify-catastrophe.sh"), str(args.catastrophe)],
                    check=True, stdout=subprocess.DEVNULL)
+    xylem_env = dict(os.environ, LOCK_FILE=str(ROOT / "locks" / "xylem.lock.json"))
+    subprocess.run([str(ROOT / "scripts" / "verify-catastrophe.sh"), str(args.catastrophe_xylem)],
+                   check=True, stdout=subprocess.DEVNULL, env=xylem_env)
 
     top = f"raofflineproxy-{version}-source"
     writer = Writer(epoch)
@@ -188,6 +198,19 @@ def main() -> None:
         writer.add(f"{top}/Leaf-RAOfflineProxy-Pak/workdir/sources/{item['filename']}",
                    data, False)
     writer.add_git_archive(f"{top}/Catastrophe", args.catastrophe, lock["catastrophe_commit"])
+    writer.add_git_archive(f"{top}/Catastrophe-xylem", args.catastrophe_xylem,
+                           xylem_lock["catastrophe_commit"])
+
+    xylem_runtime_buckets = {"rcheevos", "libchdr"}
+    xylem_inputs = [
+        item["filename"]
+        for item in runtime["source_inputs"]
+        if item.get("bucket") in xylem_runtime_buckets
+    ] + [
+        item["filename"]
+        for item in inputs
+        if item["lock"] == "locks/upstream.lock.json"
+    ]
 
     manifest = {
         "schema": 1,
@@ -198,11 +221,19 @@ def main() -> None:
         "catastrophe_commit": lock["catastrophe_commit"],
         "catastrophe_tree": lock["catastrophe_tree"],
         "toolchain_image": lock["mlp1_toolchain_image"],
+        "xylem": {
+            "catastrophe_commit": xylem_lock["catastrophe_commit"],
+            "catastrophe_tree": xylem_lock["catastrophe_tree"],
+            "toolchain_image": xylem_lock["xylem_toolchain_image"],
+            "platforms": xylem_lock["platforms"],
+            "inputs": xylem_inputs,
+            "system_python": xylem_lock["system_python"],
+        },
         "source_date_epoch": epoch,
         "inputs": inputs,
         "rebuild": [
             f"cd {top}/Leaf-RAOfflineProxy-Pak",
-            "make package-mlp1 package-floor-mlp1",
+            "make package-mlp1 package-floor-mlp1 package-mlp1-xylem package-rgdsplus-xylem",
         ],
     }
     writer.add(f"{top}/corresponding-source.json",

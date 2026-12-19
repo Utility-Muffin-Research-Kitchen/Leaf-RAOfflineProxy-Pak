@@ -38,10 +38,13 @@ jobs:
           import os
 
           lock = json.load(open("release-lock.json", encoding="utf-8"))
+          xylem_lock = json.load(open("locks/xylem.lock.json", encoding="utf-8"))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               for key in ("catastrophe_commit", "jawaka_commit", "leaf_commit"):
                   output.write(f"{key}={lock[key]}\n")
               output.write(f"toolchain={lock['mlp1_toolchain_image']}\n")
+              output.write(f"xylem_catastrophe_commit={xylem_lock['catastrophe_commit']}\n")
+              output.write(f"xylem_toolchain={xylem_lock['xylem_toolchain_image']}\n")
           PY
 
       - name: Checkout pinned Catastrophe
@@ -50,6 +53,13 @@ jobs:
           repository: Utility-Muffin-Research-Kitchen/Catastrophe
           ref: ${{ steps.release-lock.outputs.catastrophe_commit }}
           path: Catastrophe
+
+      - name: Checkout pinned Catastrophe (Xylem)
+        uses: actions/checkout@v4
+        with:
+          repository: Utility-Muffin-Research-Kitchen/Catastrophe
+          ref: ${{ steps.release-lock.outputs.xylem_catastrophe_commit }}
+          path: Catastrophe-xylem
 
       - name: Checkout pinned Jawaka
         uses: actions/checkout@v4
@@ -99,6 +109,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y mame-tools libsqlite3-dev libcurl4-openssl-dev
+
+      # Verify every assembled app module compiles and imports cleanly with
+      # DeprecationWarning and SyntaxWarning as errors on the runner Python.
+      - name: Check app imports with strict warnings
+        working-directory: Leaf-RAOfflineProxy-Pak
+        run: make test-app-imports
 
       # Probe shape after the upstream refresh: bounded request path, cached
       # negative probes, background-only forced retries, carrier fallback.
@@ -152,35 +168,51 @@ jobs:
             exit 1
           fi
 
-      # Builds both packages and runs package_check (this also exercises the
-      # assembly qualifier, which fails the build if a pruned module, forbidden
-      # import, banned symbol or config reader reappears from upstream). Then
-      # cuts the corresponding-source archive and rebuilds both packages from
-      # it alone, offline; the ZIPs must be identical.
-      - name: Build and check both packages, and rebuild them from the corresponding source
+      - name: Check pinned Xylem toolchain availability
+        env:
+          XYLEM_IMAGE: ${{ steps.release-lock.outputs.xylem_toolchain }}
+        run: |
+          if ! docker manifest inspect "$XYLEM_IMAGE" >/dev/null; then
+            echo "::error::Pinned Xylem toolchain $XYLEM_IMAGE is unavailable; the Xylem packages cannot be built."
+            exit 1
+          fi
+
+      # Builds all packages (mlp1 real + floor, mlp1-xylem, rgdsplus-xylem) and
+      # runs package_check plus the Xylem ABI audit. Then cuts the
+      # corresponding-source archive and rebuilds all packages from it alone,
+      # offline; the ZIPs must be identical.
+      - name: Build and check all packages, and rebuild them from the corresponding source
         working-directory: Leaf-RAOfflineProxy-Pak
         env:
           MLP1_TOOLCHAIN_IMAGE: ${{ steps.release-lock.outputs.toolchain }}
+          XYLEM_IMAGE: ${{ steps.release-lock.outputs.xylem_toolchain }}
         run: make test-package test-dist-source DIST_SOURCE_REBUILD=1
 
       # The independent arm64 half of the reproducibility gate: print what
       # this runner built so it can be compared with two clean local builds.
-      # The pak ZIPs pin every entry to 1980-01-01; the runtime ZIP pins its
+      # The pak ZIPs pin every entry to 1980-01-01; the runtime ZIPs pin their
       # entries to the lock's SOURCE_DATE_EPOCH in UTC.
       - name: Print package identities
-        working-directory: Leaf-RAOfflineProxy-Pak/build/mlp1
+        working-directory: Leaf-RAOfflineProxy-Pak
         run: |
-          sha256sum RAOfflineProxy.mlp1.pak.zip floor/RAOfflineProxy.mlp1.pak.zip \
-            runtime/raofflineproxy-mlp1-runtime-*.zip rchash/libraproxy_rchash.so \
-            ../dist/raofflineproxy-*-source.tar.gz
-          for tree in package app; do
+          sha256sum build/mlp1/RAOfflineProxy.mlp1.pak.zip \
+            build/mlp1/floor/RAOfflineProxy.mlp1.pak.zip \
+            dist/RAOfflineProxy.mlp1-xylem.pak.zip \
+            dist/RAOfflineProxy.rgdsplus-xylem.pak.zip \
+            build/mlp1/runtime/raofflineproxy-mlp1-runtime-*.zip \
+            build/mlp1/rchash/libraproxy_rchash.so \
+            build/xylem/rchash/libraproxy_rchash.so \
+            build/dist/raofflineproxy-*-source.tar.gz
+          for tree in build/mlp1/package build/mlp1/app build/mlp1-xylem/package build/rgdsplus-xylem/package; do
             printf '%s tree ' "$tree"
             (cd "$tree" && find . -type f | LC_ALL=C sort | xargs sha256sum | sha256sum)
           done
           # Per-file listing, so a mismatch against a local build names the
           # files that differ instead of only an aggregate.
-          echo "--- package tree files"
-          (cd package && find . -type f | LC_ALL=C sort | xargs sha256sum)
+          echo "--- mlp1 package tree files"
+          (cd build/mlp1/package && find . -type f | LC_ALL=C sort | xargs sha256sum)
+          echo "--- mlp1-xylem package tree files"
+          (cd build/mlp1-xylem/package && find . -type f | LC_ALL=C sort | xargs sha256sum)
 
       # The runtime's build-configuration record is the file most exposed to
       # host differences; keep it (and the manifest that hashes it) so a

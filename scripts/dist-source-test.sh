@@ -48,12 +48,21 @@ names = {item["filename"] for item in manifest["inputs"]}
 wanted = {item["filename"] for item in runtime["source_inputs"]} | {upstream["archive"]["filename"]}
 if names != wanted:
     raise SystemExit(f"dist inputs {sorted(names)} != locked inputs {sorted(wanted)}")
-print(f"dist lists all {len(wanted)} locked inputs")
+xylem_names = set(manifest["xylem"]["inputs"])
+xylem_wanted = {
+    item["filename"]
+    for item in runtime["source_inputs"]
+    if item.get("bucket") in {"rcheevos", "libchdr"}
+} | {upstream["archive"]["filename"]}
+if xylem_names != xylem_wanted:
+    raise SystemExit(f"xylem dist inputs {sorted(xylem_names)} != expected {sorted(xylem_wanted)}")
+print(f"dist lists all {len(wanted)} locked inputs ({len(xylem_wanted)} for Xylem)")
 PY
 
 PATH="$check/bin:$PATH" "$repo/scripts/fetch-sources.sh" >/dev/null
 echo "locked inputs verify from the dist with downloads disabled"
 "$repo/scripts/verify-catastrophe.sh" "$top/Catastrophe"
+LOCK_FILE="$repo/locks/xylem.lock.json" "$repo/scripts/verify-catastrophe.sh" "$top/Catastrophe-xylem"
 
 "$repo/scripts/assemble-app.sh" "$check/app" >/dev/null
 diff -r "$check/app/raofflineproxy" "$ROOT/build/mlp1/app/raofflineproxy" >/dev/null || {
@@ -63,15 +72,22 @@ diff -r "$check/app/raofflineproxy" "$ROOT/build/mlp1/app/raofflineproxy" >/dev/
 echo "assembled app tree from the dist matches this checkout's"
 
 if [ "${DIST_SOURCE_REBUILD:-0}" = 1 ]; then
-    PATH="$check/bin:$PATH" make -C "$repo" package-mlp1 package-floor-mlp1 >"$check/rebuild.log" 2>&1 || {
+    PATH="$check/bin:$PATH" make -C "$repo" \
+        XYLEM_CATASTROPHE_DIR="$top/Catastrophe-xylem" \
+        package-mlp1 package-floor-mlp1 package-mlp1-xylem package-rgdsplus-xylem \
+        >"$check/rebuild.log" 2>&1 || {
         tail -40 "$check/rebuild.log" >&2
         exit 1
     }
-    for zip in RAOfflineProxy.mlp1.pak.zip floor/RAOfflineProxy.mlp1.pak.zip; do
-        a="$("$PYTHON" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$repo/build/mlp1/$zip")"
-        b="$("$PYTHON" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$ROOT/build/mlp1/$zip")"
-        [ "$a" = "$b" ] || { echo "rebuilt $zip $a != $b" >&2; exit 1; }
-        echo "rebuilt $zip from the dist: $a (matches)"
+    for rel in \
+        build/mlp1/RAOfflineProxy.mlp1.pak.zip \
+        build/mlp1/floor/RAOfflineProxy.mlp1.pak.zip \
+        dist/RAOfflineProxy.mlp1-xylem.pak.zip \
+        dist/RAOfflineProxy.rgdsplus-xylem.pak.zip; do
+        a="$("$PYTHON" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$repo/$rel")"
+        b="$("$PYTHON" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$ROOT/$rel")"
+        [ "$a" = "$b" ] || { echo "rebuilt $rel $a != $b" >&2; exit 1; }
+        echo "rebuilt $rel from the dist: $a (matches)"
     done
 fi
 echo "dist-source-test: ok"

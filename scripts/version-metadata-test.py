@@ -65,6 +65,53 @@ check(parse(lock["floor_version"]) < parse(lock["pak_version"]),
 floor_launch = (ROOT / "floor" / "launch.sh").read_text(encoding="utf-8")
 check(not VERSION.search(floor_launch), "floor/launch.sh hardcodes no version")
 
+xylem_lock = json.loads((ROOT / "locks" / "xylem.lock.json").read_text(encoding="utf-8"))
+check(xylem_lock["pak_version"] == lock["pak_version"],
+      f"locks/xylem.lock.json pak_version {xylem_lock['pak_version']} == lock {lock['pak_version']}")
+check("runtime_zip_sha256" not in xylem_lock.get("artifacts", {}),
+      "locks/xylem.lock.json has no runtime_zip_sha256")
+xylem_allowlist = xylem_lock.get("abi_allowlist", [])
+check(not any("libpython" in lib.lower() or "liblzma" in lib.lower() for lib in xylem_allowlist),
+      "locks/xylem.lock.json abi_allowlist excludes libpython and liblzma")
+sys_py = xylem_lock.get("system_python") or {}
+check(sys_py.get("path") == "/usr/bin/python3"
+      and bool(sys_py.get("min_version"))
+      and bool(sys_py.get("required_modules")),
+      "locks/xylem.lock.json declares system_python path, min_version, and required_modules")
+
+makefile_text = (ROOT / "Makefile").read_text(encoding="utf-8")
+m_xylem_img = re.search(r"^XYLEM_IMAGE\s*\?=\s*(\S+)", makefile_text, re.MULTILINE)
+check(bool(m_xylem_img) and m_xylem_img.group(1) == xylem_lock["xylem_toolchain_image"],
+      "Makefile XYLEM_IMAGE matches locks/xylem.lock.json")
+
+pakrat = json.loads((ROOT / "pakrat.json").read_text(encoding="utf-8"))
+packages = {entry["platform"]: entry for entry in pakrat["leaf"]["packages"]}
+check([entry["platform"] for entry in pakrat["leaf"]["packages"]] == ["mlp1", "mlp1-xylem", "rgdsplus-xylem"],
+      "pakrat.json lists mlp1 first, followed by mlp1-xylem and rgdsplus-xylem")
+mlp1_pkg = packages.get("mlp1", {})
+check(mlp1_pkg.get("version") == lock["pak_version"]
+      and mlp1_pkg.get("min_leaf_version") == lock["min_leaf_version"],
+      "pakrat.json mlp1 entry matches release-lock version and min_leaf_version")
+for xp in ("mlp1-xylem", "rgdsplus-xylem"):
+    entry = packages.get(xp, {})
+    check(entry.get("version") == lock["pak_version"]
+          and "min_leaf_version" not in entry
+          and entry.get("artifact_name") == f"RAOfflineProxy.{xp}.pak.zip"
+          and entry.get("package_dir") == f"build/{xp}/package/RAOfflineProxy.pak",
+          f"pakrat.json {xp} entry matches version, paths, and has no min_leaf_version")
+
+for name in ("launch.sh.in", "service-run.in"):
+    content = (ROOT / "xylem" / name).read_text(encoding="utf-8")
+    check(not VERSION.search(content), f"xylem/{name} hardcodes no version")
+xylem_service = (ROOT / "xylem" / "service-run.in").read_text(encoding="utf-8")
+check("/usr/bin/python3" in xylem_service
+      and "unset PYTHONHOME" in xylem_service
+      and "PYTHONDONTWRITEBYTECODE=1" in xylem_service
+      and "PYTHONNOUSERSITE=1" in xylem_service
+      and "$PAK_DIR/runtime" not in xylem_service
+      and "LD_LIBRARY_PATH" not in xylem_service,
+      "xylem/service-run.in uses Xylem /usr/bin/python3 with no bundled runtime")
+
 smoke = (ROOT / "scripts" / "catalog-selection-smoke.sh").read_text(encoding="utf-8")
 literal_versions = [
     line.strip() for line in smoke.splitlines()
