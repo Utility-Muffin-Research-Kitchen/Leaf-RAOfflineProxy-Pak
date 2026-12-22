@@ -108,6 +108,10 @@ def check_mlp1() -> None:
         "res/icon.png",
         "lib/libraproxy_rchash.so",
         "licenses/rcheevos-MIT.txt",
+        "licenses/libchdr-BSD.txt",
+        "licenses/LZMA-SDK.txt",
+        "licenses/zstd-BSD.txt",
+        "licenses/miniz-MIT.txt",
     }
     actual_real = {path.relative_to(REAL).as_posix() for path in real_files}
     if not required_real <= actual_real:
@@ -163,6 +167,10 @@ def check_xylem(platform: str) -> None:
         "res/icon.png",
         "lib/libraproxy_rchash.so",
         "licenses/rcheevos-MIT.txt",
+        "licenses/libchdr-BSD.txt",
+        "licenses/LZMA-SDK.txt",
+        "licenses/zstd-BSD.txt",
+        "licenses/miniz-MIT.txt",
         "licenses/xylem-lock.json",
         "licenses/runtime-lock.json",
         "licenses/upstream-lock.json",
@@ -207,8 +215,10 @@ def check_xylem(platform: str) -> None:
     for name, text in (("launch.sh", launch_text), ("bin/service-run", service_text)):
         if "@PLATFORM@" in text:
             raise SystemExit(f"{platform} {name} has unexpanded @PLATFORM@")
-        if f"PLATFORM=${{PLATFORM:-{platform}}}" not in text:
-            raise SystemExit(f"{platform} {name} does not default PLATFORM to {platform}")
+        # Leaf's folders carry the board's name, without -xylem.
+        board = platform.removesuffix("-xylem")
+        if f"PLATFORM=${{PLATFORM:-{board}}}" not in text:
+            raise SystemExit(f"{platform} {name} does not default PLATFORM to {board}")
     if "XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/xylem/xdg}" not in launch_text:
         raise SystemExit(f"{platform} launch.sh missing XDG_RUNTIME_DIR fallback")
     if "WAYLAND_DISPLAY=${WAYLAND_DISPLAY:-wayland-1}" not in launch_text:

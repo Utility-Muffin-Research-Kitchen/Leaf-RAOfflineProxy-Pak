@@ -116,6 +116,13 @@ jobs:
         working-directory: Leaf-RAOfflineProxy-Pak
         run: make test-app-imports
 
+      # The same on the Python xylem ships, which is newer than the runner's.
+      - name: Check app imports on Xylem's Python
+        working-directory: Leaf-RAOfflineProxy-Pak
+        run: >
+          docker run --rm -v "$PWD:/pak:ro" -w /pak python:3.14-slim
+          python3 -B scripts/app-imports-test.py
+
       # Probe shape after the upstream refresh: bounded request path, cached
       # negative probes, background-only forced retries, carrier fallback.
       - name: Run the network fixtures

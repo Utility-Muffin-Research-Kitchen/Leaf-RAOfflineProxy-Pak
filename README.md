@@ -43,10 +43,12 @@ never from this README.
   RPATH/RUNPATH, only allowed SONAMEs, and glibc symbols at or below 2.42.
 - `patches/app/*.patch` — the focused Leaf patch over the upstream tag
   (`-p1` at the extracted tarball root):
-  - `storage.py.patch` — SQLite `DELETE`/`FULL` enforced by read-back,
+  - `storage.py.patch` — SQLite `DELETE`/`EXTRA` enforced by read-back,
     startup `integrity_check`, quarantine-and-refuse on corruption, JSON
     fallback disabled; learned logins looked up per user, or the most
     recent sign-in, never whichever row the table returns first.
+  - `award_signing.py.patch` — the signing key is synced to the card before
+    the first award that depends on it.
   - `config.py.patch` — strips upstream's distro detection and its
     RetroArch/PPSSPP/Dolphin/batocera/ROCKNIX config readers; the state
     directory comes from `RAOFFLINEPROXY_CONFIG_DIR` and the port is fixed.
@@ -186,7 +188,7 @@ make dist-source test-dist-source           # corresponding source and rebuild
   and only after the listener serves and requests can complete.
 - The service never reads or writes RetroArch configuration and never
   resolves credentials from config files.
-- SQLite runs `journal_mode=DELETE`, `synchronous=FULL` (verified by
+- SQLite runs `journal_mode=DELETE`, `synchronous=EXTRA` (verified by
   read-back), startup `integrity_check`, quarantine-and-refuse on
   corruption — pending awards are never silently reset.
 - Offline leaderboard submissions are refused explicitly, never queued: a

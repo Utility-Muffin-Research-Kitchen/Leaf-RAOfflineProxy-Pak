@@ -84,8 +84,8 @@
 +        # Leaf: durable state lives on a FAT32 SD card, where WAL's
 +        # shared-memory/index recovery is not power-loss safe (the WAL
 +        # pragma even succeeds there, so upstream's try/fallback never
-+        # triggers). Require DELETE and synchronous=FULL as read back,
-+        # and refuse startup rather than silently relaxing either.
++        # triggers). Require DELETE and synchronous=EXTRA as read back: FULL
++        # leaves the deleted journal unsynced, and a power cut undoes the award.
 +        journal_row = self._connection.execute(
 +            "PRAGMA journal_mode=DELETE;"
 +        ).fetchone()
@@ -105,14 +105,14 @@
 -                self._connection.execute(
 -                    "ALTER TABLE api_cache ADD COLUMN sourceRomPath TEXT"
 -                )
-+        self._connection.execute("PRAGMA synchronous=FULL;").fetchone()
++        self._connection.execute("PRAGMA synchronous=EXTRA;").fetchone()
 +        sync_row = self._connection.execute(
 +            "PRAGMA synchronous;"
 +        ).fetchone()
 +        synchronous = int(sync_row[0]) if sync_row else 0
-+        if synchronous != 2:
++        if synchronous != 3:
 +            raise RuntimeError(
-+                f"synchronous did not settle to FULL (got {synchronous});"
++                f"synchronous did not settle to EXTRA (got {synchronous});"
 +                " refusing to run with a weakened durability contract"
 +            )
 +        integrity_row = self._connection.execute(

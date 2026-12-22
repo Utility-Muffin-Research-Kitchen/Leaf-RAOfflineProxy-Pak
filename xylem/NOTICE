@@ -14,6 +14,11 @@ the built package under licenses/:
 
   RAOfflineProxy          GPL-3.0-only   upstream, misantronic
   Catastrophe             MIT            used by the pak's foreground UI
+  rcheevos                MIT            game hashes for the offline pre-cache
+  libchdr                 BSD-3-Clause   reads CHD discs for those hashes
+  LZMA SDK                public domain  part of libchdr
+  zstd                    BSD-3-Clause   part of libchdr
+  miniz                   MIT            part of libchdr
 
 Catastrophe-LICENSE.txt is a verbatim copy of Catastrophe's own MIT license
 and keeps that project's copyright line unchanged. It is a third-party license

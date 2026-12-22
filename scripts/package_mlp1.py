@@ -153,7 +153,7 @@ def main() -> None:
         ):
             rendered = (ROOT / "xylem" / template_name).read_text(
                 encoding="utf-8"
-            ).replace("@PLATFORM@", args.platform)
+            ).replace("@PLATFORM@", args.platform.removesuffix("-xylem"))
             dest.write_text(rendered, encoding="utf-8")
         copy_file(ui, package_dir / "bin" / ui.name)
     else:
@@ -218,6 +218,19 @@ def main() -> None:
     copy_file(rchash_source, package_dir / "lib" / "libraproxy_rchash.so")
     copy_tar_member(rcheevos_archive, "/LICENSE",
                     package_dir / "licenses" / "rcheevos-MIT.txt")
+    # What the wrapper is linked with to read CHD discs. libchdr's archive has
+    # no licence file for its zstd and miniz, so those two are kept here.
+    libchdr_input = next(
+        item for item in runtime_lock["source_inputs"]
+        if item.get("bucket") == "libchdr"
+    )
+    libchdr_archive = ROOT / "workdir" / "sources" / libchdr_input["filename"]
+    copy_tar_member(libchdr_archive, "/LICENSE.txt",
+                    package_dir / "licenses" / "libchdr-BSD.txt")
+    copy_tar_member(libchdr_archive, "/deps/lzma-25.01/LICENSE",
+                    package_dir / "licenses" / "LZMA-SDK.txt")
+    for name in ("zstd-BSD.txt", "miniz-MIT.txt"):
+        copy_file(ROOT / "third_party" / "licenses" / name, package_dir / "licenses" / name)
     # The pak's own terms travel with it: GPL-3.0 obliges us to convey the
     # license with the binary, and NOTICE is where the source offer and the
     # third-party inventory live.
