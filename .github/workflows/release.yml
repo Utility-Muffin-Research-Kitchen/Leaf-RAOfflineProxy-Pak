@@ -40,11 +40,14 @@ jobs:
           import os
 
           lock = json.load(open("release-lock.json", encoding="utf-8"))
+          xylem_lock = json.load(open("locks/xylem.lock.json", encoding="utf-8"))
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               for key in ("catastrophe_commit", "jawaka_commit", "leaf_commit",
                           "pak_version", "floor_version"):
                   output.write(f"{key}={lock[key]}\n")
               output.write(f"toolchain={lock['mlp1_toolchain_image']}\n")
+              output.write(f"xylem_catastrophe_commit={xylem_lock['catastrophe_commit']}\n")
+              output.write(f"xylem_toolchain={xylem_lock['xylem_toolchain_image']}\n")
           PY
 
       - name: Checkout pinned Catastrophe
@@ -53,6 +56,13 @@ jobs:
           repository: Utility-Muffin-Research-Kitchen/Catastrophe
           ref: ${{ steps.release-lock.outputs.catastrophe_commit }}
           path: Catastrophe
+
+      - name: Checkout pinned Catastrophe (Xylem)
+        uses: actions/checkout@v4
+        with:
+          repository: Utility-Muffin-Research-Kitchen/Catastrophe
+          ref: ${{ steps.release-lock.outputs.xylem_catastrophe_commit }}
+          path: Catastrophe-xylem
 
       - name: Checkout pinned Jawaka
         uses: actions/checkout@v4
@@ -81,7 +91,7 @@ jobs:
           case "$GITHUB_REF_NAME" in
             "v$PAK_VERSION")
               echo "kind=real" >> "$GITHUB_OUTPUT"
-              echo "make_target=package-mlp1" >> "$GITHUB_OUTPUT"
+              echo "make_target=package-mlp1 package-mlp1-xylem package-rgdsplus-xylem" >> "$GITHUB_OUTPUT"
               echo "artifact=build/mlp1/RAOfflineProxy.mlp1.pak.zip" >> "$GITHUB_OUTPUT"
               echo "package_dir=build/mlp1/package/RAOfflineProxy.pak" >> "$GITHUB_OUTPUT"
               ;;
@@ -105,6 +115,7 @@ jobs:
         working-directory: Leaf-RAOfflineProxy-Pak
         env:
           MLP1_TOOLCHAIN_IMAGE: ${{ steps.release-lock.outputs.toolchain }}
+          XYLEM_IMAGE: ${{ steps.release-lock.outputs.xylem_toolchain }}
         run: make ${{ steps.target.outputs.make_target }}
 
       # The handoff claims a specific ABI boundary: stock MLP1 libraries plus a
@@ -146,6 +157,15 @@ jobs:
               "$(wc -l < "$elfs" | tr -d " ")" "$(wc -l < /tmp/needed | tr -d " ")"
           '
 
+      - name: Audit the Xylem ABI boundary
+        if: steps.target.outputs.kind == 'real'
+        working-directory: Leaf-RAOfflineProxy-Pak
+        env:
+          XYLEM_IMAGE: ${{ steps.release-lock.outputs.xylem_toolchain }}
+        run: |
+          bash scripts/audit-abi-xylem.sh build/mlp1-xylem/package/RAOfflineProxy.pak
+          bash scripts/audit-abi-xylem.sh build/rgdsplus-xylem/package/RAOfflineProxy.pak
+
       - name: Create draft release
         working-directory: Leaf-RAOfflineProxy-Pak
         env:
@@ -155,17 +175,23 @@ jobs:
         run: |
           checksum_file="build/mlp1/SHA256SUMS"
           notes="build/mlp1/release-notes.md"
-          sha256sum "$ARTIFACT" > "$checksum_file"
           if [ "$KIND" = "floor" ]; then
+            artifacts=("$ARTIFACT")
             summary='Inert compatibility floor. Carries no Python runtime, no service and no proxy: it shows a notice on Leaf releases too old to route to this pak, and exists so pre-gating Pak Rat clients install something harmless rather than the real build.'
           else
-            summary='Experimental, casual-only offline RetroAchievements for Leaf on the Miniloong Pocket 1. Hardcore play always launches directly, unproxied.'
+            artifacts=(
+              "$ARTIFACT"
+              "dist/RAOfflineProxy.mlp1-xylem.pak.zip"
+              "dist/RAOfflineProxy.rgdsplus-xylem.pak.zip"
+            )
+            summary='Experimental, casual-only offline RetroAchievements for Leaf on the Miniloong Pocket 1 (stock firmware and Xylem) and RG DS Plus (Xylem). Hardcore play always launches directly, unproxied.'
           fi
+          sha256sum "${artifacts[@]}" > "$checksum_file"
           printf '# RAOfflineProxy %s\n\n%s\n\n## SHA-256\n\n```\n' "$GITHUB_REF_NAME" "$summary" > "$notes"
           cat "$checksum_file" >> "$notes"
           printf '```\n' >> "$notes"
           gh release create "$GITHUB_REF_NAME" \
-            "$ARTIFACT" \
+            "${artifacts[@]}" \
             "$checksum_file" \
             --repo "$GITHUB_REPOSITORY" \
             --draft \

@@ -5,8 +5,10 @@ STRIP ?= aarch64-buildroot-linux-gnu-strip
 BUILD_DIR ?= build/mlp1
 CATASTROPHE_DIR ?= /workspace/Catastrophe
 MLP1_BUILD_PROFILE ?= release
+PLATFORM_DEFINE ?= PLATFORM_MLP1
 PKG_CONFIG ?= pkg-config
-MLP1_FLAGS_MK ?= $(firstword $(wildcard /opt/mlp1-toolchain/umrk/mlp1-build-flags.mk /workspace/mlp1-toolchain/flags/mlp1-build-flags.mk ../mlp1-toolchain/flags/mlp1-build-flags.mk))
+TOOLCHAIN_DIR ?= /opt/mlp1-toolchain
+MLP1_FLAGS_MK ?= $(firstword $(wildcard $(TOOLCHAIN_DIR)/umrk/mlp1-build-flags.mk /opt/mlp1-toolchain/umrk/mlp1-build-flags.mk /workspace/mlp1-toolchain/flags/mlp1-build-flags.mk ../mlp1-toolchain/flags/mlp1-build-flags.mk))
 ifneq ($(MLP1_FLAGS_MK),)
 include $(MLP1_FLAGS_MK)
 else
@@ -24,12 +26,14 @@ HDR := $(CATASTROPHE_DIR)/include/catastrophe.h $(CATASTROPHE_DIR)/include/catas
 SDL_CFLAGS := $(shell $(PKG_CONFIG) --cflags sdl2 SDL2_ttf SDL2_image)
 SDL_LIBS := $(shell $(PKG_CONFIG) --libs sdl2 SDL2_ttf SDL2_image)
 CFLAGS := -std=gnu11 $(UMRK_MLP1_PROFILE_CFLAGS) -Wall -Wextra -Werror \
-    -DPLATFORM_MLP1 -I$(CATASTROPHE_DIR)/include -I$(CATASTROPHE_DIR)/include/cjson $(SDL_CFLAGS)
+    -D$(PLATFORM_DEFINE) -I$(CATASTROPHE_DIR)/include -I$(CATASTROPHE_DIR)/include/cjson $(SDL_CFLAGS)
 LDFLAGS := $(UMRK_MLP1_PROFILE_LDFLAGS) $(SDL_LIBS) -lm
 
-.PHONY: all clean
+.PHONY: all ui clean
 
 all: $(BUILD_DIR)/bin/raofflineproxy-ui $(BUILD_DIR)/bin/raofflineproxy-floor
+
+ui: $(BUILD_DIR)/bin/raofflineproxy-ui
 
 $(BUILD_DIR)/bin/raofflineproxy-ui: $(UI_SRC) $(HDR)
 	@mkdir -p "$(BUILD_DIR)/bin"

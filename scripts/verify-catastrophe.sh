@@ -9,11 +9,12 @@ set -euo pipefail
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 DIR="${1:?usage: verify-catastrophe.sh CATASTROPHE_DIR}"
+LOCK_FILE="${LOCK_FILE:-$ROOT/release-lock.json}"
 PYTHON="${PYTHON:-python3}"
 
 lock_value() {
     "$PYTHON" -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' \
-        "$ROOT/release-lock.json" "$1"
+        "$LOCK_FILE" "$1"
 }
 expected_commit="$(lock_value catastrophe_commit)"
 expected_tree="$(lock_value catastrophe_tree)"
@@ -35,6 +36,15 @@ if [ "$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null || true)" = "$(CDPAT
         echo "Catastrophe sibling at $expected_commit has local modifications." >&2
         exit 1
     fi
+    if [ "$expected_tree" = "PENDING-FIRST-VERIFIED-BUILD" ]; then
+        actual_tree="$(git -C "$DIR" rev-parse 'HEAD^{tree}')"
+        echo "Catastrophe checkout at $expected_commit (tree $actual_tree)"
+        echo
+        echo "verify-catastrophe: $LOCK_FILE has no recorded catastrophe_tree yet."
+        echo "                    Reproduce this build, confirm you get the same tree hash, then put"
+        echo "                    it in $LOCK_FILE under catastrophe_tree: $actual_tree"
+        exit 0
+    fi
     echo "Catastrophe checkout at $expected_commit"
     exit 0
 fi
@@ -47,6 +57,14 @@ actual_tree="$(
         git -c core.autocrlf=false -c core.fileMode=true add -A . >/dev/null &&
     GIT_DIR="$scratch/repo/.git" GIT_INDEX_FILE="$scratch/index" git write-tree
 )"
+if [ "$expected_tree" = "PENDING-FIRST-VERIFIED-BUILD" ]; then
+    echo "Catastrophe tree $actual_tree (commit $expected_commit)"
+    echo
+    echo "verify-catastrophe: $LOCK_FILE has no recorded catastrophe_tree yet."
+    echo "                    Reproduce this build, confirm you get the same tree hash, then put"
+    echo "                    it in $LOCK_FILE under catastrophe_tree: $actual_tree"
+    exit 0
+fi
 if [ "$actual_tree" != "$expected_tree" ]; then
     echo "Catastrophe directory $DIR is tree $actual_tree, not the locked" >&2
     echo "$expected_commit (tree $expected_tree)." >&2
