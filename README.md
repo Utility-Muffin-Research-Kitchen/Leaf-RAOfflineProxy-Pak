@@ -1,15 +1,16 @@
 # Leaf-RAOfflineProxy-Pak
 
 Leaf managed-service pak packaging [misantronic/RAOfflineProxy](https://github.com/misantronic/RAOfflineProxy)
-for your Miniloong Pocket 1 on stock firmware (`mlp1`), or your Miniloong
-Pocket 1 (`mlp1-xylem`) and RG DS Plus (`rgdsplus-xylem`) on Leaf 1.0 for
-Xylem, per `umrk-workspace/plans/RAOfflineProxy/README.md`.
+for your Miniloong Pocket 1 (`mlp1-xylem`) or RG DS Plus (`rgdsplus-xylem`) on
+Leaf 1.0, per `umrk-workspace/plans/RAOfflineProxy/README.md`.
 
 ## Supported devices
 
-- Miniloong Pocket 1 on stock firmware with Leaf 0.12.0 or later (`mlp1`)
-- Miniloong Pocket 1 on Leaf 1.0 for Xylem (`mlp1-xylem`)
-- RG DS Plus on Leaf 1.0 for Xylem (`rgdsplus-xylem`)
+- Miniloong Pocket 1 on Leaf 1.0 (`mlp1-xylem`)
+- RG DS Plus on Leaf 1.0 (`rgdsplus-xylem`)
+
+Leaf 0.14 gets no more updates; the last version for it is
+[0.1.2](https://github.com/Utility-Muffin-Research-Kitchen/Leaf-RAOfflineProxy-Pak/releases/tag/v0.1.2).
 
 **Status:** 0.1.1 and 0.1.0 (real) and 0.0.1 (inert floor) are published in
 the Pak Rat catalog, all immutable. 0.1.1 is the refreshed upstream pin plus the
@@ -18,8 +19,8 @@ patch data bundled standalone Flycast loads offline, gated to Leaf/Jawaka
 being offered 0.1.0. 0.1.2, released on GitHub, corrects the setup wording in
 the pak (Hardcore off and the service on before the first online launch), with
 the same `0.12.0` gate. 0.1.3 is an unpublished candidate that adds the Xylem
-packages. A version is published only by a deliberate tag and catalog change,
-never from this README.
+packages; the stock `mlp1` package is no longer released. A version is published
+only by a deliberate tag and catalog change, never from this README.
 
 ## Layout
 
@@ -34,7 +35,7 @@ never from this README.
 - `locks/xylem.lock.json`: Xylem toolchain digest, Xylem Catastrophe commit and
   tree hash, glibc 2.42 ceiling, Xylem system Python requirement, and trimmed
   Xylem ABI allowlist.
-- `pakrat.json`: Pak Rat catalog entries for `mlp1`, `mlp1-xylem`, and
+- `pakrat.json`: Pak Rat catalog entries for `mlp1-xylem` and
   `rgdsplus-xylem`.
 - `xylem/`: Xylem `launch.sh.in` and `service-run.in` templates (Wayland and
   `/mnt/sdcard` fallbacks; runs Xylem's `/usr/bin/python3`; no floor package).
@@ -165,7 +166,7 @@ scripts/assemble-app.sh                     # patched app -> build/mlp1/app
 make package-platform PLATFORM=mlp1         # stage and zip mlp1
 make package-platform PLATFORM=mlp1-xylem   # stage and zip mlp1-xylem (under dist/)
 make package-platform PLATFORM=rgdsplus-xylem # stage and zip rgdsplus-xylem (under dist/)
-make dist-pakrat                            # build all three platforms into dist/ with SHA-256 sums
+make dist-pakrat                            # build the two packages of a release into dist/ with SHA-256 sums
 make package-floor-mlp1                     # inert floor assembly (mlp1 only)
 make test-package test-version-gate         # structural, ABI, and gate checks for all platforms
 make test-version-metadata                  # check locks, pak.json, and pakrat.json agree

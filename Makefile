@@ -131,11 +131,9 @@ audit-abi-xylem:
 	XYLEM_IMAGE="$(XYLEM_IMAGE)" bash scripts/audit-abi-xylem.sh build/mlp1-xylem/package/RAOfflineProxy.pak
 	XYLEM_IMAGE="$(XYLEM_IMAGE)" bash scripts/audit-abi-xylem.sh build/rgdsplus-xylem/package/RAOfflineProxy.pak
 
-dist-pakrat: package-mlp1 package-mlp1-xylem package-rgdsplus-xylem
-	@mkdir -p dist
-	@cp build/mlp1/RAOfflineProxy.mlp1.pak.zip dist/RAOfflineProxy.mlp1.pak.zip
+# What a release publishes. The stock package is no longer released.
+dist-pakrat: package-mlp1-xylem package-rgdsplus-xylem
 	@$(PYTHON) -c 'import hashlib, sys; [print(hashlib.sha256(open(p, "rb").read()).hexdigest() + "  " + p) for p in sys.argv[1:]]' \
-		dist/RAOfflineProxy.mlp1.pak.zip \
 		dist/RAOfflineProxy.mlp1-xylem.pak.zip \
 		dist/RAOfflineProxy.rgdsplus-xylem.pak.zip
 

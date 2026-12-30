@@ -86,12 +86,8 @@ check(bool(m_xylem_img) and m_xylem_img.group(1) == xylem_lock["xylem_toolchain_
 
 pakrat = json.loads((ROOT / "pakrat.json").read_text(encoding="utf-8"))
 packages = {entry["platform"]: entry for entry in pakrat["leaf"]["packages"]}
-check([entry["platform"] for entry in pakrat["leaf"]["packages"]] == ["mlp1", "mlp1-xylem", "rgdsplus-xylem"],
-      "pakrat.json lists mlp1 first, followed by mlp1-xylem and rgdsplus-xylem")
-mlp1_pkg = packages.get("mlp1", {})
-check(mlp1_pkg.get("version") == lock["pak_version"]
-      and mlp1_pkg.get("min_leaf_version") == lock["min_leaf_version"],
-      "pakrat.json mlp1 entry matches release-lock version and min_leaf_version")
+check([entry["platform"] for entry in pakrat["leaf"]["packages"]] == ["mlp1-xylem", "rgdsplus-xylem"],
+      "pakrat.json lists mlp1-xylem and rgdsplus-xylem; stock mlp1 is no longer released")
 for xp in ("mlp1-xylem", "rgdsplus-xylem"):
     entry = packages.get(xp, {})
     check(entry.get("version") == lock["pak_version"]
